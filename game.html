@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Hardware Analyzer v15.0 | FULL DATABASE</title>
+    <style>
+        :root { --neon: #00ff66; --bg: #0d0d0d; --card: #161616; }
+        body { background: var(--bg); color: #eee; font-family: 'Consolas', monospace; padding: 20px; }
+        .container { max-width: 1100px; margin: auto; border: 2px solid var(--neon); padding: 25px; border-radius: 15px; box-shadow: 0 0 20px rgba(0,255,102,0.2); }
+        h1 { text-align: center; color: var(--neon); text-transform: uppercase; margin: 0 0 20px 0; letter-spacing: 2px; }
+        
+        .controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; background: #1a1a1a; padding: 20px; border-radius: 10px; border: 1px solid #333; margin-bottom: 30px; }
+        label { display: block; font-size: 0.7em; color: var(--neon); margin-bottom: 8px; font-weight: bold; }
+        select { width: 100%; padding: 10px; background: #000; color: #fff; border: 1px solid #444; border-radius: 5px; cursor: pointer; outline: none; }
+        select:hover { border-color: var(--neon); }
+
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 15px; }
+        .card { background: var(--card); padding: 15px; border-radius: 12px; border: 1px solid #222; position: relative; transition: 0.3s; border-left: 5px solid #444; }
+        .game-name { font-size: 1.1em; font-weight: bold; color: #fff; display: block; border-bottom: 1px solid #222; padding-bottom: 5px; margin-bottom: 10px; }
+        .fps-val { font-size: 1.8em; font-weight: bold; display: block; margin-top: 10px; }
+        .status { position: absolute; top: 15px; right: 15px; font-size: 0.6em; padding: 3px 8px; border-radius: 3px; font-weight: bold; color: #000; }
+        
+        .is-dead { opacity: 0.4; filter: grayscale(1); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Hardware Analyzer v15.0</h1>
+    <div class="controls">
+        <div>
+            <label>ПРОЦЕССОР (CPU)</label>
+            <select id="selCpu" onchange="run()">
+                <option value="0.3">Pentium 4</option>
+                <option value="0.6">Intel Dual Core</option>
+                <option value="1.0" selected>Pentium T-4300</option>
+                <option value="1.5">Intel Core 2 Duo</option>
+                <option value="2.2">Intel Core i3</option>
+                <option value="3.5">Intel Core i5+</option>
+            </select>
+        </div>
+        <div>
+            <label>ВИДЕОКАРТА (GPU)</label>
+            <select id="selGpu" onchange="run()">
+                <option value="0.1">GeForce 6600 GT</option>
+                <option value="0.4">GeForce 9500 GT</option>
+                <option value="1.0" selected>GeForce GT 220M</option>
+                <option value="2.8">GeForce GTS 450</option>
+                <option value="5.5">GeForce GTX 750 Ti</option>
+            </select>
+        </div>
+        <div>
+            <label>ПАМЯТЬ (RAM)</label>
+            <select id="selRam" onchange="run()">
+                <option value="0.5">2 GB DDR2 (Single)</option>
+                <option value="0.8">2 GB DDR2 (Dual)</option>
+                <option value="1.0" selected>4 GB DDR3</option>
+                <option value="1.8">8 GB DDR3/4</option>
+                <option value="2.5">16 GB DDR4</option>
+            </select>
+        </div>
+    </div>
+    <div id="grid" class="grid"></div>
+</div>
+
+<script>
+    // ПОЛНАЯ БАЗА ИГР (24 шт)
+    const games = [
+        { name: "CS 1.6 / Source", base: 100, cpu: 0.2, gpu: 0.1, cap: 150, d: "Лимит движка на старом железе." },
+        { name: "GTA: San Andreas", base: 65, cpu: 0.3, gpu: 0.2, cap: 120, d: "Легенда. Идет идеально." },
+        { name: "S.T.A.L.K.E.R. Зов Припяти", base: 38, cpu: 0.9, gpu: 0.8, cap: 90, d: "Рекомендуется статика." },
+        { name: "Left 4 Dead 2", base: 55, cpu: 0.7, gpu: 0.6, cap: 120, d: "Отлично на Source Engine." },
+        { name: "Mafia II", base: 25, cpu: 1.2, gpu: 1.4, cap: 90, d: "Тяжелая физика одежды." },
+        { name: "Portal 2", base: 50, cpu: 0.8, gpu: 0.6, cap: 120, d: "Очень стабильная работа." },
+        { name: "Skyrim", base: 26, cpu: 1.3, gpu: 1.7, cap: 80, d: "Нужны низкие настройки." },
+        { name: "Assassin's Creed II", base: 32, cpu: 1.1, gpu: 1.5, cap: 75, d: "Лаги в больших городах." },
+        { name: "Half-Life 2", base: 85, cpu: 0.3, gpu: 0.2, cap: 150, d: "Шедевр оптимизации." },
+        { name: "Minecraft (OptiFine)", base: 50, cpu: 1.0, gpu: 0.7, cap: 144, d: "Зависит от прорисовки." },
+        { name: "FlatOut 2", base: 60, cpu: 0.4, gpu: 0.3, cap: 120, d: "Гонки без тормозов." },
+        { name: "Call of Duty: MW2", base: 48, cpu: 0.9, gpu: 0.8, cap: 100, d: "Хорошая оптимизация." },
+        { name: "NFS: Most Wanted", base: 60, cpu: 0.4, gpu: 0.3, cap: 120, d: "Лучшие гонки серии." },
+        { name: "Terraria", base: 60, cpu: 0.4, gpu: 0.2, cap: 120, d: "2D мир, работает плавно." },
+        { name: "Far Cry 3", base: 18, cpu: 1.6, gpu: 2.0, cap: 75, d: "Тяжелая растительность." },
+        { name: "Battlefield 3", base: 22, cpu: 1.7, gpu: 2.2, cap: 90, d: "Нужен мощный видеочип." },
+        { name: "Metro 2033 (Original)", base: 10, cpu: 1.8, gpu: 2.5, cap: 60, d: "Критическая нагрузка." },
+        { name: "Brawl Stars (PC Mod)", base: 32, cpu: 1.5, gpu: 1.4, cap: 60, d: "Эмуляция ест ресурсы." },
+        { name: "Team Fortress 2", base: 45, cpu: 1.1, gpu: 0.8, cap: 120, d: "Сетевой шутер на Source." },
+        { name: "Dead Space", base: 40, cpu: 0.9, gpu: 0.8, cap: 100, d: "Хоррор в космосе." },
+        { name: "Fallout: New Vegas", base: 38, cpu: 1.0, gpu: 1.1, cap: 90, d: "Стабильно в пустошах." },
+        { name: "Serious Sam 3", base: 30, cpu: 1.5, gpu: 1.8, cap: 90, d: "Орды врагов грузят CPU." },
+        { name: "Mirror's Edge", base: 36, cpu: 1.0, gpu: 1.2, cap: 100, d: "Динамичный паркур." },
+        { name: "GTA IV", base: 14, cpu: 1.9, gpu: 2.4, cap: 60, d: "Плохая оптимизация." }
+    ];
+
+    function run() {
+        const uC = parseFloat(document.getElementById('selCpu').value);
+        const uG = parseFloat(document.getElementById('selGpu').value);
+        const uR = parseFloat(document.getElementById('selRam').value);
+        const grid = document.getElementById('grid');
+
+        grid.innerHTML = games.map(g => {
+            // Формула: берем твое железо и делим на требования игры
+            let score = ((uG/g.gpu)*0.5 + (uC/g.cpu)*0.4 + (uR/1.0)*0.1);
+            let f = Math.round(g.base * score);
+
+            // Ограничение по лимиту (кап)
+            if (f > g.cap) f = g.cap;
+
+            // Проверка на запуск (если в 2 раза слабее проца или видюхи - вылет)
+            const fail = (uC < g.cpu * 0.6) || (uG < g.gpu * 0.6);
+            
+            let color = "#ffcc00", tag = "ИГРАБЕЛЬНО", statusClass = "";
+            
+            if (fail) { 
+                color = "#555"; tag = "ВЫЛЕТ"; statusClass = "is-dead"; f = "---"; 
+            } else if (f >= 60) { 
+                color = "#00ff66"; tag = "ИДЕАЛЬНО"; 
+            } else if (f < 25) {
+                color = "#ff3300"; tag = "ЛАГИ";
+            }
+
+            return `
+                <div class="card ${statusClass}" style="border-left-color: ${color}">
+                    <span class="status" style="background:${color}; color:${fail ? '#fff' : '#000'}">${tag}</span>
+                    <span class="game-name">${g.name}</span>
+                    <p style="font-size:0.75em; color:#666; min-height:30px; margin:0">${g.d}</p>
+                    <span class="fps-val" style="color:${color}">${f} ${fail ? '' : 'FPS'}</span>
+                </div>
+            `;
+        }).join('');
+    }
+
+    // Первый запуск
+    run();
+</script>
+</body>
+</html>
